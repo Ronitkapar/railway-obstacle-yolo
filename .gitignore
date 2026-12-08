@@ -1,0 +1,14 @@
+.env
+.venv/
+venv/
+__pycache__/
+*.pyc
+data/raw/
+data/processed/
+runs/
+weights/
+*.pt
+*.onnx
+*.engine
+*.zip
+.DS_Store

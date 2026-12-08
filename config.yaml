@@ -1,0 +1,127 @@
+# =============================================================================
+# Railway Track Obstacle Detection — Phase 1 Baseline Configuration
+# =============================================================================
+# Edit this file to switch datasets, classes, model size, or GPU settings.
+# No Python code edits are required.
+
+project:
+  name: "railway_obstacle_phase1"
+  output_dir: "runs/phase1_baseline"
+  seed: 42
+
+dataset:
+  # Source mode: "roboflow" | "url" | "local" | "auto"
+  # - "roboflow": Downloads via Roboflow API (requires ROBOFLOW_API_KEY in .env)
+  # - "url":      Downloads a direct .zip dataset URL
+  # - "local":    Uses an existing YOLO dataset folder at `local_dir`
+  # - "auto":     Uses Roboflow if ROBOFLOW_API_KEY is set, else URL if set, else local_dir
+  source: "auto"
+
+  # Option 1: Roboflow Universe (default verified Phase 1 normal/sideway railway dataset)
+  # Alternative verified dataset: workspace="rail-obstacle-detection", project="rail-track-v2", version=1
+  roboflow:
+    workspace: "railway-research"
+    project: "railway-track-obstacle-detection-gca3w"
+    version: 1
+    format: "yolov11"
+
+  # Option 2: Direct ZIP URL (can also be provided via DATASET_URL in .env)
+  url: ""
+
+  # Option 3: Local fallback directory (contains images/labels or train/val/test YOLO folders)
+  local_dir: "data/raw_local"
+
+  # Optional folder of clean empty-track / ballast frames (no obstacles) to inject as hard negatives
+  hard_negatives_dir: "data/hard_negatives"
+  # Fraction of hard negatives reserved for val/test to measure ballast false-positive rate
+  hard_negatives_eval_ratio: 0.2
+
+  raw_dir: "data/raw"
+  processed_dir: "data/processed"
+
+preprocessing:
+  # Leakage-free stratified split ratios (must sum to 1.0)
+  split_ratios:
+    train: 0.75
+    val: 0.15
+    test: 0.10
+
+  # Deduplication & anti-leakage controls
+  deduplicate_exact: true
+  deduplicate_near: true
+  # Max Hamming distance on 64-bit dHash to treat two frames as near-duplicates (kept in same split)
+  near_dup_hamming_threshold: 4
+  # Group Roboflow augmented variants (e.g., img.rf.<hash>.jpg) so copies never leak across splits
+  group_roboflow_variants: true
+
+  # Label validation & normalization
+  lowercase_and_strip_classes: true
+  # Optional explicit class remapping after lowercasing (source_name -> target_name)
+  # Example: merge "rock" and "stone" into "stone_obstacle"
+  class_remap:
+    rock: "stone_rock"
+    stone: "stone_rock"
+    pebble: "stone_rock"
+    empty track: "__ignore__"
+  # Set true to collapse ALL remaining obstacle classes into a single class ("obstacle")
+  collapse_to_single_class: false
+  single_class_name: "obstacle"
+
+  # Drop boxes smaller than this normalized area (width * height) to remove corrupted annotations
+  min_box_area: 0.00005
+  # Treat images without a .txt label file as valid empty background frames (writes 0-byte .txt)
+  treat_unlabeled_as_background: true
+
+  # Optional light offline augmentations applied STRICTLY to the train split (never val/test)
+  offline_train_augment:
+    enabled: false
+    copies_per_positive_image: 1
+    brightness_contrast: true
+    horizontal_flip: true
+    slight_blur: true
+
+training:
+  # Lightweight edge-friendly Ultralytics YOLO11 weights (auto-downloaded on first run)
+  # Options: "yolo11n.pt" (~2.6M params, fastest on Jetson Orin Nano) or "yolo11s.pt" (~9.4M params, better small-object recall)
+  model: "yolo11s.pt"
+  device: 0              # GPU index (0 for first NVIDIA GPU; use "cpu" only for debugging)
+  epochs: 80
+  patience: 20           # Early stopping patience
+  imgsz: 640             # Standard baseline resolution (consider 960/1280 or SAHI in Phase 2 for tiny pebbles)
+  batch: 16              # Use -1 for Ultralytics AutoBatch on limited VRAM
+  workers: 8
+  optimizer: "auto"
+  lr0: 0.01
+  lrf: 0.01
+  weight_decay: 0.0005
+  amp: true              # Automatic Mixed Precision (FP16) for faster GPU training
+  cache: false           # Set "ram" if you have >32 GB RAM and want faster epochs
+  exist_ok: true
+
+  # On-the-fly Ultralytics augmentations (applied only during training)
+  augmentations:
+    hsv_h: 0.015
+    hsv_s: 0.5
+    hsv_v: 0.4
+    degrees: 5.0
+    translate: 0.1
+    scale: 0.5
+    fliplr: 0.5
+    flipud: 0.0          # Keep 0.0 for Phase 1 sideway tracks; consider >0 for Phase 2 top-down drone views
+    mosaic: 0.8
+    close_mosaic: 15
+    mixup: 0.05
+
+evaluation:
+  conf_threshold: 0.25
+  iou_threshold: 0.50
+  max_det: 100
+  save_visual_samples: 24
+
+export:
+  enabled: true
+  format: "onnx"
+  opset: 17
+  simplify: true
+  dynamic: false         # Static shape (1x3x640x640) is fastest & cleanest for Jetson TensorRT trtexec
+  half: false            # Keep FP32 ONNX; quantize to FP16/INT8 directly on the Jetson Orin via TensorRT

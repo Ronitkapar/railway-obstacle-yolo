@@ -1,0 +1,14 @@
+# Auto-updated by prepare_data.py with resolved absolute paths and normalized classes.
+# Do not edit manually unless bypassing prepare_data.py.
+path: data/processed
+train: images/train
+val: images/val
+test: images/test
+
+names:
+  0: animal
+  1: car
+  2: person
+  3: stone_rock
+  4: trash
+  5: tree
